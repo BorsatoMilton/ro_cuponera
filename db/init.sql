@@ -23,12 +23,6 @@ CREATE TABLE tipos_beneficio (
 -- 2. ACTORES (Vecinos por Email y Comercios)
 -- ----------------------------------------------------------------------------
 
-CREATE TABLE usuarios (
-  id SERIAL PRIMARY KEY,
-  email VARCHAR(150) NOT NULL UNIQUE,
-  nombre VARCHAR(100),
-  creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
 
 CREATE TABLE comercios (
   id SERIAL PRIMARY KEY,
@@ -75,14 +69,14 @@ CREATE INDEX idx_cupones_activos ON cupones (estado, fin) WHERE estado = 'activo
 CREATE TABLE cupones_emitidos (
   id SERIAL PRIMARY KEY,
   cupon_id INT NOT NULL REFERENCES cupones(id),
-  usuario_id INT NOT NULL REFERENCES usuarios(id),
+  email VARCHAR(150) NOT NULL,
   codigo VARCHAR(12) NOT NULL UNIQUE,
   emitido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   vence_en TIMESTAMPTZ NOT NULL,
   estado VARCHAR(20) NOT NULL DEFAULT 'emitido'
     CHECK (estado IN ('emitido', 'canjeado')),
   canjeado_en TIMESTAMPTZ,
-  CONSTRAINT uq_usuario_por_cupon UNIQUE (cupon_id, usuario_id)
+  CONSTRAINT uq_email_por_cupon UNIQUE (cupon_id, email)
 );
 
 CREATE INDEX idx_emitidos_cupon_fecha ON cupones_emitidos (cupon_id, emitido_en);
@@ -133,7 +127,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION emitir_cupon(p_cupon_id INT, p_usuario_id INT)
+CREATE OR REPLACE FUNCTION emitir_cupon(p_cupon_id INT, p_email VARCHAR)
 RETURNS TABLE (
   cupon_emitido_id INT,
   codigo VARCHAR,
@@ -142,6 +136,7 @@ RETURNS TABLE (
   ya_existia BOOLEAN
 ) AS $$
 DECLARE
+  v_email VARCHAR := LOWER(TRIM(p_email));
   v_cupon RECORD;
   v_existente RECORD;
   v_disponibles INT;
@@ -150,6 +145,10 @@ DECLARE
   v_nuevo_id INT;
   v_emitido TIMESTAMPTZ;
 BEGIN
+  IF v_email IS NULL OR v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' THEN
+    RAISE EXCEPTION 'Ingresá un correo electrónico válido';
+  END IF;
+
   SELECT c.*, co.estado AS estado_comercio
   INTO v_cupon
   FROM cupones c
@@ -163,14 +162,14 @@ BEGIN
 
   SELECT * INTO v_existente
   FROM cupones_emitidos
-  WHERE cupon_id = p_cupon_id AND usuario_id = p_usuario_id;
+  WHERE cupon_id = p_cupon_id AND email = v_email;
 
   IF FOUND THEN
     IF v_existente.estado = 'emitido' AND v_existente.vence_en > NOW() THEN
       RETURN QUERY SELECT v_existente.id, v_existente.codigo, v_existente.emitido_en, v_existente.vence_en, TRUE;
       RETURN;
     ELSE
-      RAISE EXCEPTION 'Ya usaste o generaste esta promoción anteriormente';
+      RAISE EXCEPTION 'Ya usaste o generaste esta promoción anteriormente con este correo';
     END IF;
   END IF;
 
@@ -190,8 +189,8 @@ BEGIN
   v_nuevo_codigo := generar_codigo();
   v_vence := LEAST(NOW() + INTERVAL '2 hours', v_cupon.fin);
 
-  INSERT INTO cupones_emitidos (cupon_id, usuario_id, codigo, vence_en)
-  VALUES (p_cupon_id, p_usuario_id, v_nuevo_codigo, v_vence)
+  INSERT INTO cupones_emitidos (cupon_id, email, codigo, vence_en)
+  VALUES (p_cupon_id, v_email, v_nuevo_codigo, v_vence)
   RETURNING id, cupones_emitidos.emitido_en INTO v_nuevo_id, v_emitido;
 
   RETURN QUERY SELECT v_nuevo_id, v_nuevo_codigo, v_emitido, v_vence, FALSE;
