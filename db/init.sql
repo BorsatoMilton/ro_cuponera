@@ -54,8 +54,9 @@ CREATE TABLE cupones (
   producto VARCHAR(160) NOT NULL CHECK (char_length(trim(producto)) >= 3),
   tipo_beneficio VARCHAR(30) NOT NULL REFERENCES tipos_beneficio(codigo),
   valor NUMERIC(12, 2),
-  detalle_beneficio VARCHAR(120), -- Útil para futuros tipos (ej. "Postre gratis")
+  detalle_beneficio VARCHAR(120),
   cupo_diario INT NOT NULL CHECK (cupo_diario > 0),
+  validez_minutos INT NOT NULL DEFAULT 120 CHECK (validez_minutos > 0),
   inicio TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   fin TIMESTAMPTZ NOT NULL,
   estado VARCHAR(20) NOT NULL DEFAULT 'activo'
@@ -187,7 +188,10 @@ BEGIN
   END IF;
 
   v_nuevo_codigo := generar_codigo();
-  v_vence := LEAST(NOW() + INTERVAL '2 hours', v_cupon.fin);
+  v_vence := LEAST(
+      NOW() + make_interval(mins => v_cupon.validez_minutos),
+      v_cupon.fin
+  );
 
   INSERT INTO cupones_emitidos (cupon_id, email, codigo, vence_en)
   VALUES (p_cupon_id, v_email, v_nuevo_codigo, v_vence)
@@ -268,7 +272,7 @@ INSERT INTO comercios (nombre, direccion, rubro_id, latitud, longitud, email, cl
   ('Café del Pasaje', 'Córdoba 1154, Rosario', 1, -32.9465, -60.6382, 'cafe@demo.com', crypt('demo1234', gen_salt('bf'))),
   ('Indumentaria Sur', 'San Luis 1640, Rosario', 2, -32.9489, -60.6461, 'sur@demo.com', crypt('demo1234', gen_salt('bf')));
 
-INSERT INTO cupones (comercio_id, rubro_id, producto, tipo_beneficio, valor, cupo_diario, inicio, fin) VALUES
-  (1, 1, 'Hamburguesa Doble Cheddar con Papas', '2x1', NULL, 25, NOW() - INTERVAL '1 day', NOW() + INTERVAL '10 days'),
-  (2, 1, 'Café de Especialidad + 2 Medialunas', 'precio_cerrado', 5800.00, 15, NOW() - INTERVAL '1 day', NOW() + INTERVAL '10 days'),
-  (3, 2, 'Camperas Puffer de Invierno', 'porcentaje', 20, 10, NOW() - INTERVAL '1 day', NOW() + INTERVAL '10 days');
+INSERT INTO cupones (comercio_id, rubro_id, producto, tipo_beneficio, valor, cupo_diario, validez_minutos, inicio, fin) VALUES
+  (1, 1, 'Hamburguesa Doble Cheddar con Papas', '2x1', NULL, 25, 120, NOW() - INTERVAL '1 day', NOW() + INTERVAL '10 days'),
+  (2, 1, 'Café de Especialidad + 2 Medialunas', 'precio_cerrado', 5800.00, 15, 60, NOW() - INTERVAL '1 day', NOW() + INTERVAL '10 days'),
+  (3, 2, 'Camperas Puffer de Invierno', 'porcentaje', 20, 10, 1440, NOW() - INTERVAL '1 day', NOW() + INTERVAL '10 days');

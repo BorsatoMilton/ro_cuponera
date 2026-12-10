@@ -1,4 +1,8 @@
-export type CodigoBeneficio = "2x1" | "precio_cerrado" | "porcentaje" | (string & {});
+export type CodigoBeneficio =
+  | "2x1"
+  | "precio_cerrado"
+  | "porcentaje"
+  | (string & {});
 
 export interface Rubro {
   id: number;
@@ -22,6 +26,7 @@ export interface CuponPublico {
   longitud: number;
   rubro_id: number;
   rubro_nombre: string;
+  rubro_icono: string;
   rubro_color: string;
   producto: string;
   tipo_beneficio: CodigoBeneficio;
@@ -29,6 +34,7 @@ export interface CuponPublico {
   detalle_beneficio: string | null;
   cupo_diario: number;
   cupos_disponibles: number;
+  validez_minutos: number;
   fin: string;
   distancia_metros: number | null;
 }
@@ -40,6 +46,13 @@ export interface CuponEmitido {
   emitido_en: string;
   vence_en: string;
   estado: "emitido" | "canjeado";
+  comercio_nombre: string;
+  producto: string;
+}
+
+export interface DatosCuponEmitido {
+  codigo: string;
+  vence_en: string;
   comercio_nombre: string;
   producto: string;
 }
